@@ -1,0 +1,928 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Employee Attendance</title>
+
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      font-family: Arial, sans-serif;
+      background: #f2f5f9;
+      color: #172033;
+    }
+
+    .container {
+      max-width: 520px;
+      margin: auto;
+      padding: 20px;
+    }
+
+    .header {
+      background: #123f73;
+      color: white;
+      padding: 20px;
+      border-radius: 16px;
+      text-align: center;
+      margin-bottom: 18px;
+    }
+
+    .header h1 {
+      margin: 0;
+      font-size: 24px;
+    }
+
+    .card {
+      background: white;
+      padding: 20px;
+      border-radius: 18px;
+      margin-bottom: 18px;
+      box-shadow: 0 3px 12px rgba(0,0,0,.08);
+    }
+
+    label {
+      display: block;
+      font-weight: bold;
+      margin-bottom: 8px;
+      margin-top: 14px;
+    }
+
+    input, select {
+      width: 100%;
+      padding: 14px;
+      border: 1px solid #ccd3dd;
+      border-radius: 10px;
+      font-size: 16px;
+      background: white;
+    }
+
+    button {
+      width: 100%;
+      padding: 14px;
+      margin-top: 16px;
+      border: 0;
+      border-radius: 10px;
+      background: #164b82;
+      color: white;
+      font-size: 16px;
+      font-weight: bold;
+    }
+
+    button:disabled {
+      background: #aaa;
+    }
+
+    .green {
+      background: #08783f;
+    }
+
+    .status {
+      padding: 13px;
+      border-radius: 10px;
+      margin-top: 14px;
+      display: none;
+      font-weight: bold;
+    }
+
+    .success {
+      display: block;
+      background: #d9f7e6;
+      color: #08783f;
+    }
+
+    .error {
+      display: block;
+      background: #ffe0e0;
+      color: #b00020;
+    }
+
+    .info {
+      display: block;
+      background: #e3efff;
+      color: #174b83;
+    }
+
+    #cameraBox {
+      display: none;
+      margin-top: 15px;
+    }
+
+    video {
+      width: 100%;
+      border-radius: 12px;
+      background: #000;
+    }
+
+    canvas {
+      display: none;
+    }
+
+    .employeeInfo {
+      display: none;
+      background: #f5f7fa;
+      padding: 14px;
+      border-radius: 10px;
+      margin-top: 15px;
+    }
+
+    .small {
+      font-size: 13px;
+      color: #666;
+      margin-top: 8px;
+    }
+  </style>
+</head>
+
+<body>
+
+<div class="container">
+
+  <div class="header">
+    <h1>Employee Attendance</h1>
+    <div>GPS + Selfie Verification</div>
+  </div>
+
+  <div class="card">
+
+    <label>Employee Code</label>
+    <input
+      type="text"
+      id="employeeCode"
+      placeholder="Enter Employee Code"
+      autocomplete="off"
+    >
+
+    <button onclick="findEmployee()">
+      Find Employee
+    </button>
+
+    <div id="employeeInfo" class="employeeInfo"></div>
+
+    <label>Select Branch</label>
+    <select id="branchSelect" disabled>
+      <option value="">Enter employee code first</option>
+    </select>
+
+    <button onclick="verifyGPS()" id="gpsButton" disabled>
+      📍 Verify GPS Location
+    </button>
+
+    <div id="gpsStatus" class="status"></div>
+
+    <div class="small">
+      You must be within the saved branch radius, normally 200 meters.
+    </div>
+
+  </div>
+
+  <div class="card">
+
+    <h2>Selfie Verification</h2>
+
+    <p class="small">
+      Take a live selfie using your camera. Gallery upload is not allowed.
+    </p>
+
+    <button onclick="openCamera()" id="cameraButton" disabled>
+      📷 Open Camera
+    </button>
+
+    <div id="cameraBox">
+      <video id="video" autoplay playsinline></video>
+
+      <button onclick="takeSelfie()" class="green">
+        📸 Take Selfie
+      </button>
+
+      <canvas id="canvas"></canvas>
+
+      <button
+        onclick="submitAttendance()"
+        id="submitButton"
+        class="green"
+        disabled
+      >
+        ✅ Mark Attendance
+      </button>
+    </div>
+
+    <div id="attendanceStatus" class="status"></div>
+
+  </div>
+
+</div>
+
+
+<script type="module">
+
+  import { initializeApp }
+    from "https://www.gstatic.com/firebasejs/12.18.0/firebase-app.js";
+
+  import {
+    getFirestore,
+    collection,
+    query,
+    where,
+    getDocs,
+    addDoc,
+    serverTimestamp
+  } from "https://www.gstatic.com/firebasejs/12.18.0/firebase-firestore.js";
+
+
+  // =========================
+  // FIREBASE CONFIG
+  // =========================
+
+  const firebaseConfig = {
+    apiKey: "AIzaSyCbAs9nrwKZYVjeZ11sux-uUJLzqwy0Hhg",
+    authDomain: "team-phoenix-f834a.firebaseapp.com",
+    projectId: "team-phoenix-f834a",
+    storageBucket: "team-phoenix-f834a.firebasestorage.app",
+    messagingSenderId: "386840754795",
+    appId: "1:386840754795:web:c51be5b5723196cd1b0f2e",
+    measurementId: "G-93RFRDJR3C"
+  };
+
+  const app = initializeApp(firebaseConfig);
+  const db = getFirestore(app);
+
+
+  // =========================
+  // VARIABLES
+  // =========================
+
+  let currentEmployee = null;
+  let currentBranch = null;
+  let currentPosition = null;
+  let selfieData = null;
+  let cameraStream = null;
+
+
+  // =========================
+  // HELPER
+  // =========================
+
+  function showStatus(id, message, type) {
+
+    const el = document.getElementById(id);
+
+    el.textContent = message;
+    el.className = "status " + type;
+
+  }
+
+
+  // =========================
+  // FIND EMPLOYEE
+  // =========================
+
+  window.findEmployee = async function () {
+
+    const code =
+      document.getElementById("employeeCode").value.trim();
+
+    if (!code) {
+      showStatus(
+        "gpsStatus",
+        "Please enter employee code.",
+        "error"
+      );
+      return;
+    }
+
+    showStatus(
+      "gpsStatus",
+      "Searching employee...",
+      "info"
+    );
+
+    try {
+
+      const q = query(
+        collection(db, "employees"),
+        where("code", "==", code)
+      );
+
+      const snapshot = await getDocs(q);
+
+      if (snapshot.empty) {
+
+        currentEmployee = null;
+
+        document.getElementById("employeeInfo").style.display = "none";
+
+        document.getElementById("branchSelect").innerHTML =
+          '<option value="">Employee not found</option>';
+
+        document.getElementById("branchSelect").disabled = true;
+
+        document.getElementById("gpsButton").disabled = true;
+
+        document.getElementById("cameraButton").disabled = true;
+
+        showStatus(
+          "gpsStatus",
+          "Employee code not found.",
+          "error"
+        );
+
+        return;
+      }
+
+
+      const doc = snapshot.docs[0];
+
+      currentEmployee = {
+        id: doc.id,
+        ...doc.data()
+      };
+
+
+      document.getElementById("employeeInfo").style.display = "block";
+
+      document.getElementById("employeeInfo").innerHTML = `
+        <b>Name:</b> ${currentEmployee.name || "-"}<br>
+        <b>Code:</b> ${currentEmployee.code || code}<br>
+        <b>Designation:</b> ${currentEmployee.designation || "-"}
+      `;
+
+
+      await loadEmployeeBranch();
+
+
+    } catch (error) {
+
+      console.error(error);
+
+      showStatus(
+        "gpsStatus",
+        "Error: " + error.message,
+        "error"
+      );
+
+    }
+
+  };
+
+
+  // =========================
+  // LOAD EMPLOYEE BRANCH
+  // =========================
+
+  async function loadEmployeeBranch() {
+
+    const select =
+      document.getElementById("branchSelect");
+
+    select.innerHTML =
+      '<option value="">Loading branch...</option>';
+
+    select.disabled = true;
+
+    /*
+      Employee document me branchId hona chahiye.
+
+      Example:
+
+      employees
+        └── employee document
+              code: "506096"
+              name: "Raj"
+              branchId: "tharad"
+    */
+
+    const branchId = currentEmployee.branchId;
+
+    if (!branchId) {
+
+      select.innerHTML =
+        '<option value="">Branch not assigned</option>';
+
+      showStatus(
+        "gpsStatus",
+        "This employee has no branch assigned in Firestore.",
+        "error"
+      );
+
+      return;
+    }
+
+
+    try {
+
+      const q = query(
+        collection(db, "branches"),
+        where("branchId", "==", branchId)
+      );
+
+      const snapshot = await getDocs(q);
+
+
+      if (snapshot.empty) {
+
+        select.innerHTML =
+          '<option value="">Branch not found</option>';
+
+        showStatus(
+          "gpsStatus",
+          "Assigned branch was not found.",
+          "error"
+        );
+
+        return;
+      }
+
+
+      select.innerHTML = "";
+
+      snapshot.forEach(doc => {
+
+        const data = doc.data();
+
+        currentBranch = {
+          id: doc.id,
+          ...data
+        };
+
+        const option =
+          document.createElement("option");
+
+        option.value = doc.id;
+
+        option.textContent =
+          data.name || branchId;
+
+        select.appendChild(option);
+
+      });
+
+
+      select.disabled = false;
+
+      document.getElementById("gpsButton").disabled = false;
+
+      showStatus(
+        "gpsStatus",
+        "Branch loaded. Now verify GPS.",
+        "success"
+      );
+
+    } catch (error) {
+
+      console.error(error);
+
+      showStatus(
+        "gpsStatus",
+        "Branch loading failed: " + error.message,
+        "error"
+      );
+
+    }
+
+  }
+
+
+  // =========================
+  // GPS VERIFICATION
+  // =========================
+
+  window.verifyGPS = function () {
+
+    if (!currentEmployee || !currentBranch) {
+
+      showStatus(
+        "gpsStatus",
+        "Please enter employee code first.",
+        "error"
+      );
+
+      return;
+    }
+
+
+    if (!navigator.geolocation) {
+
+      showStatus(
+        "gpsStatus",
+        "GPS is not supported by this browser.",
+        "error"
+      );
+
+      return;
+    }
+
+
+    showStatus(
+      "gpsStatus",
+      "Getting your GPS location...",
+      "info"
+    );
+
+
+    navigator.geolocation.getCurrentPosition(
+
+      async function(position) {
+
+        currentPosition = position.coords;
+
+        const userLat =
+          position.coords.latitude;
+
+        const userLng =
+          position.coords.longitude;
+
+
+        const branchLat =
+          Number(currentBranch.latitude);
+
+        const branchLng =
+          Number(currentBranch.longitude);
+
+        const radius =
+          Number(currentBranch.radius || 200);
+
+
+        if (
+          !Number.isFinite(branchLat) ||
+          !Number.isFinite(branchLng)
+        ) {
+
+          showStatus(
+            "gpsStatus",
+            "Branch latitude/longitude is missing.",
+            "error"
+          );
+
+          return;
+        }
+
+
+        const distance =
+          calculateDistance(
+            userLat,
+            userLng,
+            branchLat,
+            branchLng
+          );
+
+
+        if (distance <= radius) {
+
+          showStatus(
+            "gpsStatus",
+            `✅ GPS verified. Distance: ${Math.round(distance)} meters`,
+            "success"
+          );
+
+          document.getElementById("cameraButton").disabled = false;
+
+        } else {
+
+          showStatus(
+            "gpsStatus",
+            `❌ You are ${Math.round(distance)} meters away. You must be within ${radius} meters of the branch.`,
+            "error"
+          );
+
+          document.getElementById("cameraButton").disabled = true;
+
+        }
+
+      },
+
+      function(error) {
+
+        let message =
+          "GPS permission is required.";
+
+        if (error.code === 1) {
+          message =
+            "Please allow Location permission for this website.";
+        }
+
+        if (error.code === 2) {
+          message =
+            "Location could not be detected.";
+        }
+
+        if (error.code === 3) {
+          message =
+            "GPS request timed out. Try again.";
+        }
+
+
+        showStatus(
+          "gpsStatus",
+          message,
+          "error"
+        );
+
+      },
+
+      {
+        enableHighAccuracy: true,
+        timeout: 15000,
+        maximumAge: 0
+      }
+
+    );
+
+  };
+
+
+  // =========================
+  // DISTANCE CALCULATION
+  // =========================
+
+  function calculateDistance(
+    lat1,
+    lon1,
+    lat2,
+    lon2
+  ) {
+
+    const R = 6371000;
+
+    const dLat =
+      toRadians(lat2 - lat1);
+
+    const dLon =
+      toRadians(lon2 - lon1);
+
+    const a =
+      Math.sin(dLat / 2) *
+      Math.sin(dLat / 2) +
+
+      Math.cos(toRadians(lat1)) *
+      Math.cos(toRadians(lat2)) *
+
+      Math.sin(dLon / 2) *
+      Math.sin(dLon / 2);
+
+    const c =
+      2 * Math.atan2(
+        Math.sqrt(a),
+        Math.sqrt(1 - a)
+      );
+
+    return R * c;
+
+  }
+
+
+  function toRadians(value) {
+
+    return value * Math.PI / 180;
+
+  }
+
+
+  // =========================
+  // CAMERA
+  // =========================
+
+  window.openCamera = async function () {
+
+    try {
+
+      cameraStream =
+        await navigator.mediaDevices.getUserMedia({
+          video: {
+            facingMode: "user"
+          },
+          audio: false
+        });
+
+
+      const video =
+        document.getElementById("video");
+
+      video.srcObject = cameraStream;
+
+      document.getElementById("cameraBox")
+        .style.display = "block";
+
+    } catch (error) {
+
+      showStatus(
+        "attendanceStatus",
+        "Camera permission is required.",
+        "error"
+      );
+
+    }
+
+  };
+
+
+  // =========================
+  // TAKE SELFIE
+  // =========================
+
+  window.takeSelfie = function () {
+
+    const video =
+      document.getElementById("video");
+
+    const canvas =
+      document.getElementById("canvas");
+
+
+    canvas.width = video.videoWidth;
+    canvas.height = video.videoHeight;
+
+
+    const ctx =
+      canvas.getContext("2d");
+
+    ctx.drawImage(
+      video,
+      0,
+      0,
+      canvas.width,
+      canvas.height
+    );
+
+
+    /*
+      Compress image so Firestore document
+      does not become unnecessarily large.
+    */
+
+    selfieData =
+      canvas.toDataURL(
+        "image/jpeg",
+        0.55
+      );
+
+
+    document.getElementById("submitButton")
+      .disabled = false;
+
+
+    showStatus(
+      "attendanceStatus",
+      "✅ Selfie captured. You can mark attendance.",
+      "success"
+    );
+
+  };
+
+
+  // =========================
+  // SUBMIT ATTENDANCE
+  // =========================
+
+  window.submitAttendance = async function () {
+
+    if (!currentEmployee) {
+
+      showStatus(
+        "attendanceStatus",
+        "Employee not selected.",
+        "error"
+      );
+
+      return;
+    }
+
+
+    if (!currentBranch) {
+
+      showStatus(
+        "attendanceStatus",
+        "Branch not selected.",
+        "error"
+      );
+
+      return;
+    }
+
+
+    if (!currentPosition) {
+
+      showStatus(
+        "attendanceStatus",
+        "Please verify GPS first.",
+        "error"
+      );
+
+      return;
+    }
+
+
+    if (!selfieData) {
+
+      showStatus(
+        "attendanceStatus",
+        "Please take selfie first.",
+        "error"
+      );
+
+      return;
+    }
+
+
+    const button =
+      document.getElementById("submitButton");
+
+    button.disabled = true;
+
+    button.textContent =
+      "Submitting...";
+
+
+    try {
+
+      const attendanceData = {
+
+        employeeId:
+          currentEmployee.id,
+
+        employeeCode:
+          currentEmployee.code,
+
+        employeeName:
+          currentEmployee.name || "",
+
+        branchId:
+          currentBranch.branchId || currentBranch.id,
+
+        branchName:
+          currentBranch.name || "",
+
+        latitude:
+          currentPosition.latitude,
+
+        longitude:
+          currentPosition.longitude,
+
+        accuracy:
+          currentPosition.accuracy,
+
+        selfie:
+          selfieData,
+
+        timestamp:
+          serverTimestamp(),
+
+        status:
+          "Present"
+
+      };
+
+
+      await addDoc(
+        collection(db, "attendance"),
+        attendanceData
+      );
+
+
+      showStatus(
+        "attendanceStatus",
+        "🎉 Attendance marked successfully!",
+        "success"
+      );
+
+
+      button.textContent =
+        "Attendance Marked";
+
+
+      if (cameraStream) {
+
+        cameraStream
+          .getTracks()
+          .forEach(track => track.stop());
+
+      }
+
+
+    } catch (error) {
+
+      console.error(error);
+
+      button.disabled = false;
+
+      button.textContent =
+        "✅ Mark Attendance";
+
+      showStatus(
+        "attendanceStatus",
+        "Attendance failed: " + error.message,
+        "error"
+      );
+
+    }
+
+  };
+
+</script>
+
+</body>
+</html>
